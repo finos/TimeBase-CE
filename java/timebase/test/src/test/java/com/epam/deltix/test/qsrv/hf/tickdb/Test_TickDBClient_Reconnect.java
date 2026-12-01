@@ -71,7 +71,10 @@ public class Test_TickDBClient_Reconnect {
 
     private void testLockReleasedOnPartialReconnectIteration() throws Exception {
         String streamKey = "stream1";
-        int transports = 16; // Current TB transport limit
+        // The server limits the number of transports per connection to "maxSocketsPerConnection",
+        // which defaults to (available processors * 2). Asking for more makes the server reject extra transports
+        // during connect (that is what happened on 4-core GitHub runners with 16 transports).
+        int transports = Math.min(16, Runtime.getRuntime().availableProcessors() * 2);
 
         int halfTransports = transports / 2;
         if (halfTransports == 0) {
@@ -80,11 +83,20 @@ public class Test_TickDBClient_Reconnect {
 
         try (TickDBClient client = (TickDBClient) connectClient()) {
             client.setNumTransportChannels(transports);
+            client.setTimeout(10_000); // More connection time to allow the test to pass on GitHub (slow server)
             client.setReconnectIntervalAdjuster((numAttempts, timeSinceDisconnected, lastInterval) -> {
                 // Effectively disable further reconnections
                 return java.util.concurrent.TimeUnit.DAYS.toMillis(1);
             });
-            client.open(false);
+            long connectStrt = System.currentTimeMillis();
+            try {
+                client.open(false);
+            } finally {
+                long connectEnd = System.currentTimeMillis();
+                String logLine = "Client .open() took " + (connectEnd - connectStrt) + " ms";
+                LOG.info(logLine);
+                System.out.println(logLine); // Log directly to console, so it can be observed on GitHub
+            }
             assertTrue(client.isConnected());
             assertEquals(transports, getConnectedClientCount());
 

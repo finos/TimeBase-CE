@@ -6,9 +6,9 @@ This file lists the maintainers of this repository.
 
 | GitHub Username | Name | Organization | Email (optional) |
 |----------------|------|--------------|------------------|
-| @Romkisel | Roman Kisel | *please add organization* |  |
-| @alex-karpovich | Alex Karpovich | @epam | alexander.karpovich@gmail.com |
-| @avavilau | *please add name* | *please add organization* |  |
+| @Romkisel | Roman Kisel | @epam |  |
+| @alex-karpovich | Alex Karpovich | @epam |  |
+| @andymalakov | Andy Malakov | @epam |  |
 
 For information about maintainer responsibilities and resources, see the [FINOS Maintainers Cheatsheet](https://community.finos.org/docs/finos-maintainers-cheatsheet).
 

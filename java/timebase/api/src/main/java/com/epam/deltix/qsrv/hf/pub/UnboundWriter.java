@@ -19,6 +19,7 @@ package com.epam.deltix.qsrv.hf.pub;
 import com.epam.deltix.qsrv.hf.pub.codec.UnboundEncoder;
 import com.epam.deltix.qsrv.hf.pub.md.*;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
@@ -110,6 +111,8 @@ public class UnboundWriter<T> {
                 else
                     uenc.writeBoolean(v.byteValue() == BooleanDataType.TRUE);
             }
+            else
+                throw new IllegalArgumentException(value.getClass().getName());
         }
         else if (type instanceof DateTimeDataType)
             uenc.writeLong((Long) value);
@@ -146,7 +149,7 @@ public class UnboundWriter<T> {
         uenc.setArrayLength(size);
         final DataType underlineType = type.getElementDataType();
 
-        for (int i = 0; i < value.length; i++) {
+        for (int i = 0; i < size; i++) {
             final WritableValue rv = uenc.nextWritableElement();
 
             if (value[i] != null || type.getElementDataType().isNullable())
@@ -158,15 +161,21 @@ public class UnboundWriter<T> {
     public void             writeObject(Map<String, T> values, UnboundEncoder encoder) {
         while (encoder.nextField()) {
             T v = values.get(encoder.getField().getName());
-            if (v != null)
+            if (v != null || encoder.getField().getType().isNullable())
                 writeField(v, encoder);
         }
     }
 
     @SuppressWarnings("unchecked")
     public void             writeArray(T value, ArrayDataType type, WritableValue uenc) {
-        if (value instanceof Iterable)
+        if (value instanceof Collection)
             writeArray((Iterable)value, ((Collection)value).size(), type, uenc);
+        else if (value instanceof Iterable) {
+            final ArrayList<T> buffer = new ArrayList<>();
+            for (Object item : (Iterable) value)
+                buffer.add((T) item);
+            writeArray(buffer, buffer.size(), type, uenc);
+        }
         else if (value instanceof Object[]) {
             writeArray((T[])value, ((T[])value).length, type, uenc);
         }

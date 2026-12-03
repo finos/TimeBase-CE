@@ -58,6 +58,8 @@ final public class MessageEncoderUtils {
         else if (type instanceof BooleanDataType) {
             if (value instanceof Boolean)
                 uenc.writeBoolean((Boolean) value);
+            else if ((Byte) value == BooleanDataType.NULL)
+                uenc.writeNull();
             else
                 uenc.writeBoolean((Byte) value == BooleanDataType.TRUE);
         }

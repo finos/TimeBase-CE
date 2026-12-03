@@ -18,6 +18,7 @@ package com.epam.deltix.qsrv.hf.tickdb.pub;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.epam.deltix.dfp.Decimal64Utils;
+import com.epam.deltix.qsrv.hf.pub.MessageEncoderUtils;
 import com.epam.deltix.qsrv.hf.pub.RawDecoder;
 import com.epam.deltix.qsrv.hf.pub.RawMessage;
 import com.epam.deltix.qsrv.hf.pub.WritableValue;
@@ -145,13 +146,7 @@ public class RawMessageHelper {
                 } else if (type instanceof ArrayDataType) {
                      writeArray((Object[])value, (ArrayDataType)type, encoder);
                 } else if (type instanceof ClassDataType) {
-                    Map<String, Object> v = (Map<String, Object>) value;
-                    RecordClassDescriptor objectType = matchObjectType(v, (ClassDataType) type);
-                    UnboundEncoder innerEncoder = encoder.getFieldEncoder(objectType);
-                    while (innerEncoder.nextField()) {
-                        NonStaticFieldInfo fieldInfo = innerEncoder.getField ();
-                        setValue(innerEncoder, fieldInfo, v.get(fieldInfo.getName()));
-                    }
+                    writeObject((Map<String, Object>) value, (ClassDataType) type, encoder);
                 } else {
                     encoder.writeString(String.valueOf(value));
                 }
@@ -224,10 +219,10 @@ public class RawMessageHelper {
             } else if (type instanceof TimeOfDayDataType) {
                 return Integer.valueOf(s);
             } else if (type instanceof ArrayDataType) {
-                return parseArray(s);
+                return parseArray((ArrayDataType) type, s);
             } else if (type instanceof ClassDataType) {
-                //TODO: @LEGACY
-                throw new IllegalArgumentException();
+                // objects cannot be represented as a single string value
+                throw new IllegalArgumentException("Object values cannot be parsed from a string");
             } else {
                 return s;
             }
@@ -238,35 +233,54 @@ public class RawMessageHelper {
         }
     }
 
-    private static Object[] parseArray (String s){
+    private static Object[] parseArray(ArrayDataType type, String s) {
+        String body = s.trim();
+        if (body.startsWith("["))
+            body = body.substring(1);
+        if (body.endsWith("]"))
+            body = body.substring(0, body.length() - 1);
 
-        StringBuilder strBuilder = new StringBuilder(s);
-        if ('[' == strBuilder.charAt(0)){
-            strBuilder.deleteCharAt(0);
-        }
-        if (strBuilder.charAt(strBuilder.length() -1) == ']'){
-            strBuilder.deleteCharAt(strBuilder.length() -1);
-        }
-        String[] numbers = strBuilder.toString().split(",");
-        Object[] array = new Object[numbers.length];
-        for (int i = 0; i < numbers.length; i++) {
-            array[i] = Double.parseDouble(numbers[i]);
+        if (body.trim().isEmpty())
+            return new Object[0];
+
+        final DataType elementType = type.getElementDataType();
+        final boolean nullableBool = elementType instanceof BooleanDataType && elementType.isNullable();
+
+        String[] parts = body.split(",", -1);
+        Object[] array = new Object[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i].trim();
+            Object value = part.isEmpty() || part.equalsIgnoreCase("null") ? null : parseValue(elementType, part);
+            // RawDecoder returns nullable boolean elements as bytes (-1, 0, 1)
+            array[i] = nullableBool ? (Object) (value == null ? BooleanDataType.NULL : (Boolean) value ? BooleanDataType.TRUE : BooleanDataType.FALSE) : value;
         }
 
         return array;
     }
 
-    private static void writeArray(Object[] values, ArrayDataType type, WritableValue uenc) {
+    private void writeObject(Map<String, Object> value, ClassDataType type, WritableValue uenc) {
+        RecordClassDescriptor objectType = matchObjectType(value, type);
+        UnboundEncoder innerEncoder = uenc.getFieldEncoder(objectType);
+        while (innerEncoder.nextField()) {
+            NonStaticFieldInfo fieldInfo = innerEncoder.getField ();
+            setValue(innerEncoder, fieldInfo, value.get(fieldInfo.getName()));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void writeArray(Object[] values, ArrayDataType type, WritableValue uenc) {
         final int len = values.length;
         uenc.setArrayLength(len);
 
-        for (int i = 0; i < len; i++) {
-            final double v = (Double)values[i];
-            if (Double.isNaN(v) && type.getElementDataType().isNullable())
-                continue;
+        final DataType elementType = type.getElementDataType();
 
+        for (int i = 0; i < len; i++) {
+            final Object v = values[i];
             final WritableValue wv = uenc.nextWritableElement();
-            wv.writeDouble(v);
+            if (v instanceof Map && elementType instanceof ClassDataType)
+                writeObject((Map<String, Object>) v, (ClassDataType) elementType, wv);
+            else if (v != null || elementType.isNullable())
+                MessageEncoderUtils.writeField(v, elementType, wv);
         }
     }
 
@@ -387,7 +401,7 @@ public class RawMessageHelper {
                 } catch (IllegalArgumentException exc) {
                     continue;
                 }
-                if (Objects.equals(parsed, value)) {
+                if (Objects.deepEquals(parsed, value)) {
                     continue fields_loop;
                 }
             }

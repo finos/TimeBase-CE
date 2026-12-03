@@ -145,17 +145,6 @@ public class RawMessageManipulator {
                 "'. Reason: " + x.getLocalizedMessage(),
                 x);
         }
-
-        RawMessageManipulator helper = new RawMessageManipulator( new RawDecoder() {
-            @Override
-            protected Object readFloat(FloatDataType type, ReadableValue rv) {
-                if (type.isDecimal64())
-                    return rv.getLong();
-
-                return super.readFloat(type, rv);
-            }
-        }
-        );
     }
 
     private static void writeArray(WritableValue uenc, ArrayDataType type, Object[] values) {
